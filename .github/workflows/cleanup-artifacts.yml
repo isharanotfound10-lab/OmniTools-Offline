@@ -1,0 +1,50 @@
+name: Bulk Delete Actions Artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "This permanently deletes every Actions artifact in this repository. Continue?"
+        required: true
+        type: choice
+        options:
+          - "no"
+          - "yes"
+        default: "no"
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cleanup:
+    if: inputs.confirm == 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete all repository artifacts
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const artifacts = await github.paginate(
+              github.rest.actions.listArtifactsForRepo,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                per_page: 100
+              }
+            );
+
+            core.info(`Found ${artifacts.length} artifacts.`);
+
+            let deleted = 0;
+            for (const artifact of artifacts) {
+              await github.rest.actions.deleteArtifact({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                artifact_id: artifact.id
+              });
+              deleted++;
+              core.info(`Deleted: ${artifact.name} (ID: ${artifact.id})`);
+            }
+
+            core.notice(`Finished. Deleted ${deleted} of ${artifacts.length} artifacts.`);
